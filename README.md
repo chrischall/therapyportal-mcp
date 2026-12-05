@@ -153,7 +153,7 @@ check locks after a few wrong dates, so the server tries it once.
 | `THERAPYPORTAL_PASSWORD` | your portal password |
 | `THERAPYPORTAL_DOB` | only if the portal asks for a date of birth at sign-in: `MM/DD/YYYY` (`M/D/YYYY` and `YYYY-MM-DD` are accepted) |
 | `THERAPYPORTAL_TRANSPORT` | `server` or `fetchproxy`. Default: `server` when email and password are set |
-| `THERAPYPORTAL_WS_PORT` | fetchproxy concentrator port, default `37149` (shared by the whole fleet) |
+| `THERAPYPORTAL_WS_PORT` | fetchproxy concentrator port; unset uses `FETCHPROXY_WS_PORT`, else `37149` (shared by the whole fleet) |
 | `THERAPYPORTAL_OUTPUT_DIR` | where downloads are written (path-delimiter list; `~` expands). Default `~/Downloads` and `~/Documents`; a per-call `dest` must be inside one |
 | `THERAPYPORTAL_INLINE_DOWNLOADS` | `true` returns downloads inline (base64), for a hosted runner |
 | `THERAPYPORTAL_UPLOAD_DIR` | where an upload's `file_path` must be (path-delimiter list; `~` expands). Default `~/Downloads`, `~/Documents` and `~/Desktop`. Ignored when hosted, where `file_path` is refused (use `therapyportal_upload_slot` + `blob_key`, or `inline`) |
