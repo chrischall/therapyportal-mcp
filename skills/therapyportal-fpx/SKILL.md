@@ -11,23 +11,28 @@ forms and paying are all portal writes, and none of them are exposed here).
 
 ## One-time setup
 
+Installing `fpx`, the ContextMint Bridge extension, pairing (an 8-digit code),
+the exit codes and what `fpx health` can and cannot tell you are in
+`references/fpx-setup.md`, the shared fpx setup reference (copied verbatim from
+`@fetchproxy/cli/skill-reference/SETUP.md`; refresh it from the CLI version you
+use rather than editing it). The TherapyPortal-specific part:
+
 ```sh
-npm i -g @fetchproxy/cli                     # provides `fpx`
 fpx profile add therapyportal --domain therapyportal.com
 fpx profile declare therapyportal --allow-download   # BEFORE the first pairing
 export THERAPYPORTAL_PRACTICE=example12345  # the code in the portal URL: /p/<code>/
 scripts/therapyportal patients               # first call prints a pair code on stderr
 ```
 
-Approve the pair code in the ContextMint Bridge popup of the browser that is signed in to
-the portal. If you run ContextMint Bridge in a second browser, every call also prints
-`refusing an extension whose identity is not the one this MCP paired with` and a new pair
-code on stderr, but the data still arrives on stdout. **Do not approve those codes.**
-They come from the other browser, which is being turned away. `fpx trust list` shows
-which browser each profile is pinned to; to re-pin, run `fpx trust clear fpx-therapyportal`
-and pair from the right browser.
-
-The browser must be signed in to the portal; keep a portal tab open (fpx relays each call through it).
+Approve the pair code in the ContextMint Bridge popup of the browser that is signed in
+to the portal, and keep a portal tab open: fpx relays each call through it. If you run
+ContextMint Bridge in a second browser, every call also prints `refusing an extension
+whose identity is not the one this MCP paired with` and a new pair code on stderr, but
+the data still arrives on stdout. **Do not approve those codes.** They come from the
+other browser, which is being turned away. `fpx trust list` shows which browser each
+profile is pinned to; to re-pin, run `fpx trust clear fpx-therapyportal` and pair from
+the right browser. When a call fails, `fpx pair -p therapyportal --subdomain www` makes
+a real round trip through the tab; `fpx health` never connects, so it cannot tell you.
 
 ## Commands
 

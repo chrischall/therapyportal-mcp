@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { bodyHtml, markdownHtml, messageParts, projectTopics, registerComposeTools } from '../src/tools/compose.js';
 import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { TherapyPortalClient } from '../src/client.js';
-import { FakeTransport, capture, gated, jsonOf, okJson, textOf, type FakeCall } from './_tools.js';
+import { FakeTransport, capture, gated, jsonOf, okJson, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 import type { FetchResult } from '../src/transport.js';
 
 // Synthetic portal answers in the spec's shapes — invented names and ids only.

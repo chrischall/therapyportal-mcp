@@ -36,12 +36,6 @@ import {
   type TherapyPortalTransport,
 } from './transport.js';
 
-/**
- * The whole fetchproxy fleet shares this concentrator port — the ContextMint
- * Bridge extension dials this one port and servers host/peer-elect on it.
- */
-export const DEFAULT_PORT = 37_149;
-
 /** The longest a download may take; the portal renders forms to PDF on demand. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
@@ -49,6 +43,10 @@ export interface FetchproxyTransportOptions {
   /** The validated practice code. */
   practice: string;
   version: string;
+  /**
+   * The bridge port. Unset leaves it to @fetchproxy/server
+   * (`FETCHPROXY_WS_PORT ?? 37149`, the fleet's shared concentrator port).
+   */
   port?: number;
   /** Injectable for tests; the real factory otherwise. */
   createInner?: typeof createFetchproxyTransport<InnerTransport>;
@@ -64,7 +62,7 @@ export class FetchproxyTransport implements TherapyPortalTransport {
     /* v8 ignore next */
     const factory = opts.createInner ?? createFetchproxyTransport;
     this.inner = factory({
-      port: opts.port ?? DEFAULT_PORT,
+      port: opts.port,
       serverName: 'therapyportal-mcp',
       version: opts.version,
       logListening: true,

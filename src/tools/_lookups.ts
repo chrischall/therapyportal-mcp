@@ -2,9 +2,9 @@
 // All side-effect free. Kept apart from the tools so both the messaging and the
 // upload tools check "is this one of my clients?" the same way.
 
-import { McpToolError } from '@chrischall/mcp-utils';
+import { McpToolError, asRecord } from '@chrischall/mcp-utils';
 import type { TherapyPortalClient } from '../client.js';
-import { asRecord, asRecordArray, displayName } from './_shared.js';
+import { asRecordArray, displayName } from './_shared.js';
 
 /** A client linked to this login, as the write tools name it. */
 export interface KnownClient {
@@ -44,7 +44,7 @@ export interface MessagingSettings {
 
 /** Read `messages/getsettings`. */
 export async function messagingSettings(client: TherapyPortalClient): Promise<MessagingSettings> {
-  const ps = asRecord(asRecord(await client.messageSettings()).PracticeSettings);
+  const ps = asRecord(asRecord(await client.messageSettings())?.PracticeSettings) ?? {};
   const notices: Record<string, string> = {};
   const add = (key: string, value: unknown, show = true): void => {
     if (show && typeof value === 'string' && value.trim() !== '') notices[key] = value.trim();

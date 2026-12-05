@@ -6,8 +6,9 @@ import { registerClientTools } from '../src/tools/clients.js';
 import { registerDocumentTools } from '../src/tools/documents.js';
 import { registerDownloadTools, renderDownload } from '../src/tools/downloads.js';
 import { registerMessageTools } from '../src/tools/messages.js';
-import { asRecord, asRecordArray, firstText } from '../src/tools/_shared.js';
-import { capture, jsonOf, okJson, stubDownloadIO, textOf, type FakeCall } from './_tools.js';
+import { asRecordArray, firstText } from '../src/tools/_shared.js';
+import { capture, jsonOf, okJson, stubDownloadIO, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 
 const CLIENTS = [
   {
@@ -266,12 +267,8 @@ describe('firstText', () => {
   });
 });
 
-describe('asRecord / asRecordArray', () => {
-  it('coerce only plain objects', () => {
-    expect(asRecord(null)).toEqual({});
-    expect(asRecord([1])).toEqual({});
-    expect(asRecord('x')).toEqual({});
-    expect(asRecord({ a: 1 })).toEqual({ a: 1 });
+describe('asRecordArray', () => {
+  it('keeps only plain objects', () => {
     expect(asRecordArray('x')).toEqual([]);
     expect(asRecordArray([{ a: 1 }, null, [2], 'x'])).toEqual([{ a: 1 }]);
   });

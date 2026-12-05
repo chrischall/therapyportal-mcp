@@ -11,9 +11,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createBlobStore, type BlobStore } from '@chrischall/mcp-utils/export';
-import { MAX_UPLOAD_BYTES, isHostedDeployment, registerUploadTools, type UploadToolOptions } from '../src/tools/uploads.js';
-import { capture, gated, okJson, textOf, type FakeCall } from './_tools.js';
+import { createBlobStore, isHostedEnv, type BlobStore } from '@chrischall/mcp-utils/export';
+import { MAX_UPLOAD_BYTES, registerUploadTools, type UploadToolOptions } from '../src/tools/uploads.js';
+import { capture, gated, okJson, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 import type { FetchResult } from '../src/transport.js';
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5_000, 0x41)]);
@@ -123,12 +124,13 @@ async function uploaded(r: ReturnType<typeof rig>, filename: string, bytes: Buff
 const segmentBytes = (calls: FakeCall[]) =>
   Buffer.concat(calls.filter((c) => c.via === 'segment').map((c) => Buffer.from(c.body!, 'base64')));
 
-describe('isHostedDeployment', () => {
+// index.ts passes `hosted: isHostedEnv()`; pin the markers it relies on.
+describe('isHostedEnv (the hosted switch index.ts passes)', () => {
   it('is true when mcp-host lent a data dir or a blob store, false otherwise', () => {
-    expect(isHostedDeployment({ MCP_DATA_DIR: '/data' })).toBe(true);
-    expect(isHostedDeployment({ MCP_BLOB_BASE_URL: BASE })).toBe(true);
-    expect(isHostedDeployment({ MCP_DATA_DIR: '${MCP_DATA_DIR}' })).toBe(false);
-    expect(isHostedDeployment({})).toBe(false);
+    expect(isHostedEnv({ MCP_DATA_DIR: '/data' })).toBe(true);
+    expect(isHostedEnv({ MCP_BLOB_BASE_URL: BASE })).toBe(true);
+    expect(isHostedEnv({ MCP_DATA_DIR: '${MCP_DATA_DIR}' })).toBe(false);
+    expect(isHostedEnv({})).toBe(false);
   });
 });
 

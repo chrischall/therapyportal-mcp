@@ -1,7 +1,7 @@
 // Small shared helpers for the read tools: safe coercions for the loosely typed
 // portal payloads. Anything a single tool needs lives beside that tool.
 
-import { toolAnnotations } from '@chrischall/mcp-utils';
+import { asArray, isRecord, toolAnnotations } from '@chrischall/mcp-utils';
 
 /**
  * The annotation every tool in this server shares: it reads the live portal
@@ -12,19 +12,9 @@ import { toolAnnotations } from '@chrischall/mcp-utils';
  */
 export const READ = toolAnnotations({ readOnly: true, destructive: false, openWorld: true });
 
-/** A value as a plain object, or `{}` — never an array, never null. */
-export function asRecord(value: unknown): Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
 /** A value as an array of plain objects, dropping anything that is not one. */
 export function asRecordArray(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(
-    (v): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v),
-  );
+  return asArray(value).filter(isRecord);
 }
 
 /**

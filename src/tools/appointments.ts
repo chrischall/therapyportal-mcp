@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
+import { asRecord, briefLine, briefResult, isBriefView } from '@chrischall/mcp-utils';
 import type { TherapyPortalClient } from '../client.js';
-import { READ, asRecord, asRecordArray, displayName, tidy } from './_shared.js';
+import { READ, asRecordArray, displayName, tidy } from './_shared.js';
 import type { KnownClient } from './_lookups.js';
 import { healthMeta } from './hints.js';
-import { BRIEF_SHAPE_ERROR, briefLine, clientArg, resolveClient, type ClientDirectory } from './subjects.js';
-import { PASSTHROUGH_VIEWS, untrustedBriefResponse, viewResponse } from '../view.js';
+import { BRIEF_SHAPE_ERROR, clientArg, resolveClient, type ClientDirectory } from './subjects.js';
+import { PASSTHROUGH_VIEWS, viewResponse } from '../view.js';
 
 const VIEWS = [...PASSTHROUGH_VIEWS, 'brief'] as const;
 
@@ -37,7 +38,7 @@ export function appointmentBrief(a: Record<string, unknown>): string {
   if (names.length > 0) parts.push(`for ${names.join(', ')}`);
   const date = typeof a.StartDate === 'string' && a.StartDate !== '' ? a.StartDate : 'no date';
   const status = a.PendingCancel ? 'cancellation requested' : a.PendingReschedule ? 'reschedule requested' : 'scheduled';
-  return briefLine(parts.join(' '), date, status);
+  return briefLine({ title: parts.join(' '), date, status });
 }
 
 export function registerAppointmentTools(
@@ -88,19 +89,16 @@ export function registerAppointmentTools(
         asRecordArray(d.Appointments)
           .filter((a) => target === undefined || isFor(a, target))
           .sort((a, b) => String(a.StartDate).localeCompare(String(b.StartDate)));
-      if (view === 'brief') {
+      if (isBriefView(view)) {
         // Types, clinician and location names are the practice's text, so the
-        // lines ride in the untrusted-data envelope.
-        const d = asRecord(raw);
-        if (!Array.isArray(d.Appointments)) return untrustedBriefResponse([BRIEF_SHAPE_ERROR], PRACTICE_WROTE);
+        // lines ride in the untrusted-data envelope (briefResult always wraps).
+        const d = asRecord(raw) ?? {};
+        if (!Array.isArray(d.Appointments)) return briefResult([], { errors: [BRIEF_SHAPE_ERROR], whoWrote: PRACTICE_WROTE });
         const all = upcoming(d);
-        if (all.length === 0) return untrustedBriefResponse(['-- none'], PRACTICE_WROTE);
-        const lines = all.slice(0, limit).map(appointmentBrief);
-        if (all.length > lines.length) lines.push(`-- ${lines.length} of ${all.length} shown`);
-        return untrustedBriefResponse(lines, PRACTICE_WROTE);
+        return briefResult(all.slice(0, limit).map(appointmentBrief), { total: all.length, whoWrote: PRACTICE_WROTE });
       }
       return viewResponse(view, raw, (data) => {
-        const d = asRecord(data);
+        const d = asRecord(data) ?? {};
         if (!Array.isArray(d.Appointments)) return undefined;
         const all = upcoming(d);
         return tidy({
