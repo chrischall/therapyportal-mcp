@@ -32,7 +32,7 @@ password are set) and the fetchproxy browser bridge (`src/transport-fetchproxy.t
   guid and `DocumentDate` are minted in `execute`; the gate binds the file's SHA-256.
 - **An upload has three sources, exactly one per call** (`file_path` | `inline` | `blob_key`),
   all vetted alike: `vetUploadName` + `vetUploadBytes` mirror what `vetUploadFile` does on
-  disk (allowlist, no `.doc`, 25 MB, magic bytes). Hosted (`isHostedDeployment`: `MCP_DATA_DIR`
+  disk (allowlist, no `.doc`, 25 MB, magic bytes). Hosted (mcp-utils' `isHostedEnv`: `MCP_DATA_DIR`
   or `MCP_BLOB_BASE_URL`), `file_path` is refused with `hostedPathRefusal`, never an ENOENT.
 - **The upload slot is its own read-only tool** (`therapyportal_upload_slot`), not a mode of
   the upload: `defineWrite` sends every call of a write through the confirm gate, and minting
@@ -53,6 +53,12 @@ password are set) and the fetchproxy browser bridge (`src/transport-fetchproxy.t
   failure) for the `client` subject enum on the two canonical reads. On the server path
   that is a sign-in at boot; on the bridge with no browser it delays `tools/list` by the
   bound. The boot test runs on the bridge so it never signs in to the live portal.
-- **Writes get `_meta` through `withToolMeta`** (`src/tools/hints.ts`): mcp-utils'
-  `registerWrite` builds the tool config itself and takes no `_meta`.
+- **Writes take `_meta` straight through `defineWrite`** (`healthMeta` from `src/tools/hints.ts`,
+  which is mcp-utils' `mintMeta('health')`). No `registerTool` patching.
+- **The bridge port is left unset unless `THERAPYPORTAL_WS_PORT` overrides it**, so
+  `@fetchproxy/server` applies `FETCHPROXY_WS_PORT ?? 37149`. Never pass 37149 explicitly
+  (not in code, not in `.mcp.json`): an explicit port defeats the fleet-wide override.
 - Logs go to stderr only (stdout is JSON-RPC).
+
+Fleet-wide conventions (release flow, version-carrying files, registry limits) live in
+`chrischall/workflows` `docs/fleet-conventions.md`; this file carries only what is true of this repo.
