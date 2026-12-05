@@ -10,7 +10,8 @@ import {
   registerUploadTools,
   uploadRoots,
 } from '../src/tools/uploads.js';
-import { capture, gated, okJson, textOf, type FakeCall } from './_tools.js';
+import { capture, gated, okJson, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 import type { FetchResult } from '../src/transport.js';
 
 // Real magic bytes so the vetting's signature check passes; the content is

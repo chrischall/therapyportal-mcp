@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBlobStore, type BlobStore } from '@chrischall/mcp-utils/export';
 import { MAX_UPLOAD_BYTES, isHostedDeployment, registerUploadTools, type UploadToolOptions } from '../src/tools/uploads.js';
-import { capture, gated, okJson, textOf, type FakeCall } from './_tools.js';
+import { capture, gated, okJson, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 import type { FetchResult } from '../src/transport.js';
 
 const PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(5_000, 0x41)]);

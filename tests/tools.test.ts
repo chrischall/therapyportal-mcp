@@ -7,7 +7,8 @@ import { registerDocumentTools } from '../src/tools/documents.js';
 import { registerDownloadTools, renderDownload } from '../src/tools/downloads.js';
 import { registerMessageTools } from '../src/tools/messages.js';
 import { asRecord, asRecordArray, firstText } from '../src/tools/_shared.js';
-import { capture, jsonOf, okJson, stubDownloadIO, textOf, type FakeCall } from './_tools.js';
+import { capture, jsonOf, okJson, stubDownloadIO, type FakeCall } from './_tools.js';
+import { textOf } from '@chrischall/mcp-utils/test';
 
 const CLIENTS = [
   {

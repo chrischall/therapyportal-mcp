@@ -4,6 +4,8 @@
 //
 // Every fixture here is SYNTHETIC — invented names and ids, never a real
 // account's data.
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import { textOf } from '@chrischall/mcp-utils/test';
 import { TherapyPortalClient } from '../src/client.js';
 import type { DownloadIO } from '../src/download-io.js';
 import type { DownloadedFile, FetchResult, TherapyPortalTransport } from '../src/transport.js';
@@ -63,7 +65,7 @@ export class FakeTransport implements TherapyPortalTransport {
 
 export const okJson = (value: unknown): FetchResult => ({ status: 200, body: JSON.stringify(value) });
 
-export type ToolResult = { content: { text: string }[]; isError?: boolean };
+export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 export type Handler = (args: Record<string, unknown>, ctx?: unknown) => Promise<ToolResult>;
 
 export interface Captured {
@@ -127,13 +129,8 @@ export function gated(fn: Handler, transport: FakeTransport) {
   };
 }
 
-/** The text of a tool result's first content block. */
-export function textOf(res: ToolResult): string {
-  return res.content[0]!.text;
-}
-
 /** Parse a tool result as JSON. */
-export function jsonOf(res: ToolResult): unknown {
+export function jsonOf(res: Pick<CallToolResult, 'content'>): unknown {
   return JSON.parse(textOf(res)) as unknown;
 }
 
