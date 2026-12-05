@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1](https://github.com/chrischall/therapyportal-mcp/compare/v0.5.0...v0.5.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#27](https://github.com/chrischall/therapyportal-mcp/issues/27)) ([fe5cbe4](https://github.com/chrischall/therapyportal-mcp/commit/fe5cbe4458ea1d30800f8f6b4b8c550ca0297c47))
+* **deps:** Bump the production-dependencies group with 2 updates ([#19](https://github.com/chrischall/therapyportal-mcp/issues/19)) ([9575acf](https://github.com/chrischall/therapyportal-mcp/commit/9575acf0dd4bd667fbe4755f34f106b714e28470))
+* **deps:** Bump the production-dependencies group with 2 updates ([#21](https://github.com/chrischall/therapyportal-mcp/issues/21)) ([77dc12c](https://github.com/chrischall/therapyportal-mcp/commit/77dc12c76d0d60b03fe42e9684bf1e6cabd9b632))
+
 ## [0.5.0](https://github.com/chrischall/therapyportal-mcp/compare/v0.4.1...v0.5.0) (2026-11-11)
 
 
