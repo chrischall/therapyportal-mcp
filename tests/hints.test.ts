@@ -4,13 +4,11 @@
 //
 // Every fixture is synthetic: invented names and ids.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { createTestHarness, expectMintHintContract, mintHintReport, type ListedTool } from '@chrischall/mcp-utils/test';
 import { TherapyPortalClient } from '../src/client.js';
 import { registerHealthcheckTool } from '../src/tools/healthcheck.js';
-import { healthMeta, withToolMeta } from '../src/tools/hints.js';
 import {
   CLIENT_LIST_TIMEOUT_MS,
-  briefLine,
   buildClientDirectory,
   loadClientDirectory,
   type ClientDirectory,
@@ -23,11 +21,6 @@ type Listed = {
   inputSchema: { properties?: Record<string, Record<string, unknown>> };
   _meta?: { mint?: Record<string, unknown> };
 };
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
-const WHATS = ['whats-new', 'whats-due', 'whats-on'];
 
 const CLIENTS = [
   { Id: 101, FirstName: 'Robin', LastName: 'Example', Nickname: '' },
@@ -96,89 +89,40 @@ const DIRECTORY = buildClientDirectory([
   { patientId: 102, name: 'Sammy' },
 ])!;
 
-/** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  therapyportal_list_clients: 'lookup',
-  therapyportal_list_appointments: 'whats-on',
-  therapyportal_list_documents: 'whats-due',
-  therapyportal_list_forms: 'lookup',
-  therapyportal_get_document_counts: 'whats-due',
-  therapyportal_list_balances: 'whats-due',
-  therapyportal_list_receipts: 'lookup',
-  therapyportal_list_message_threads: 'whats-new',
-  therapyportal_get_thread_messages: 'lookup',
-  therapyportal_list_message_topics: 'lookup',
-  therapyportal_download_document: 'other',
-  therapyportal_download_receipt: 'other',
-  therapyportal_send_message: 'send',
-  therapyportal_reply_message: 'send',
-  therapyportal_upload_document: 'send',
-  therapyportal_upload_slot: 'other',
+/** The intent every tool declares — this table is the decision; the kit checks the rules. */
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  'whats-new': ['therapyportal_list_message_threads'],
+  'whats-due': ['therapyportal_get_document_counts', 'therapyportal_list_balances', 'therapyportal_list_documents'],
+  'whats-on': ['therapyportal_list_appointments'],
+  lookup: [
+    'therapyportal_get_thread_messages',
+    'therapyportal_list_clients',
+    'therapyportal_list_forms',
+    'therapyportal_list_message_topics',
+    'therapyportal_list_receipts',
+  ],
+  send: ['therapyportal_reply_message', 'therapyportal_send_message', 'therapyportal_upload_document'],
+  other: ['therapyportal_download_document', 'therapyportal_download_receipt', 'therapyportal_upload_slot'],
 };
 
 const BRIEF_LINE = /^.+ — (?:[a-z]+ )?(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|no date) — [a-z][a-z ]*$/;
 
 describe('_meta.mint on tools/list', () => {
-  it('every tool except the healthcheck declares domain health and the intent in the table', async () => {
-    const tools = await served();
-    const hinted = tools.filter((t) => !t.name.endsWith('_healthcheck'));
-    expect(hinted.map((t) => t.name).sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
-    for (const t of hinted) {
-      const m = t._meta?.mint;
-      expect(m, t.name).toBeDefined();
-      expect(Object.keys(m!).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS).toContain(m!.domain);
-      expect(m!.domain, t.name).toBe('health');
-      expect(INTENTS).toContain(m!.intent);
-      expect(m!.intent, t.name).toBe(EXPECTED_INTENT[t.name]);
-    }
+  const sorted = (r: Record<string, string[]>) =>
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v].sort()]));
+
+  it('meets the context-groups contract: domain health on every tool but the healthcheck', async () => {
+    // With the client enum published, so `subject` is checked against the real property.
+    const tools = (await served(DIRECTORY)) as unknown as ListedTool[];
+    expectMintHintContract(tools, { prefix: 'therapyportal', domain: 'health' });
     // therapyportal_healthcheck is registered by mcp-utils and joins no group.
     expect(tools.find((t) => t.name === 'therapyportal_healthcheck')?._meta?.mint).toBeUndefined();
   });
 
-  it('canonical only on read-only whats-* reads, at most one per intent', async () => {
-    const tools = await served();
-    const canonical = tools.filter((t) => t._meta?.mint?.canonical !== undefined);
-    for (const t of canonical) {
-      expect(t._meta!.mint!.canonical, t.name).toBe(true);
-      expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-      expect(WHATS, t.name).toContain(t._meta!.mint!.intent);
-    }
-    for (const intent of WHATS) {
-      expect(canonical.filter((t) => t._meta!.mint!.intent === intent).length, intent).toBeLessThanOrEqual(1);
-    }
-    expect(canonical.map((t) => [t.name, t._meta!.mint!.intent]).sort()).toEqual([
-      ['therapyportal_list_appointments', 'whats-on'],
-      ['therapyportal_list_documents', 'whats-due'],
-    ]);
-  });
-
-  it('aliases are spoken words: at most 8, lowercase, at most 40 chars, never tool names', async () => {
-    for (const t of await served()) {
-      const aliases = t._meta?.mint?.aliases as string[] | undefined;
-      if (!aliases) continue;
-      expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-      for (const a of aliases) {
-        expect(a.length, t.name).toBeLessThanOrEqual(40);
-        expect(a, t.name).toBe(a.toLowerCase());
-        expect(a, t.name).not.toMatch(/therapyportal_|_/);
-      }
-    }
-  });
-
-  it('a declared subject or when names arguments the tool really takes', async () => {
-    for (const t of await served(DIRECTORY)) {
-      const m = t._meta?.mint;
-      if (!m) continue;
-      const props = t.inputSchema.properties ?? {};
-      if (m.subject !== undefined) expect(props, t.name).toHaveProperty(m.subject as string);
-      if (m.when !== undefined) {
-        const when = m.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start!);
-        expect(props, t.name).toHaveProperty(when.end!);
-      }
-    }
+  it('declares the intent in the table, and canonical only on the two whats-* reads', async () => {
+    const report = mintHintReport((await served()) as unknown as ListedTool[], { prefix: 'therapyportal', domain: 'health' });
+    expect(sorted(report.byIntent)).toEqual(sorted(EXPECTED_BY_INTENT));
+    expect([...report.canonical].sort()).toEqual(['therapyportal_list_appointments', 'therapyportal_list_documents']);
   });
 
   it('the canonical reads take the client as their subject (they take no date range)', async () => {
@@ -329,17 +273,27 @@ describe('view: brief on the canonical reads', () => {
     }
   });
 
-  it('an unexpected payload shape is an -- error note, not a crash or an empty answer', async () => {
-    const odd = new FakeTransport(() => okJson({ Something: 1 }));
-    for (const name of ['therapyportal_list_appointments', 'therapyportal_list_documents']) {
-      const h = await harness(DIRECTORY, odd);
-      const res = (await h.callTool(name, { view: 'brief' })) as { content: { text: string }[]; isError?: boolean };
-      await h.close();
-      expect(res.isError, name).toBeFalsy();
-      const lines = briefLines(name, res.content[0]!.text);
-      expect(lines, name).toHaveLength(1);
-      expect(lines[0], name).toMatch(/^-- error: .+/);
+  it('an unexpected payload shape (or no object at all) is an -- error note, not a crash or an empty answer', async () => {
+    for (const payload of [{ Something: 1 }, null]) {
+      const odd = new FakeTransport(() => okJson(payload));
+      for (const name of ['therapyportal_list_appointments', 'therapyportal_list_documents']) {
+        const h = await harness(DIRECTORY, odd);
+        const res = (await h.callTool(name, { view: 'brief' })) as { content: { text: string }[]; isError?: boolean };
+        await h.close();
+        expect(res.isError, name).toBeFalsy();
+        const lines = briefLines(name, res.content[0]!.text);
+        expect(lines, name).toHaveLength(1);
+        expect(lines[0], name).toMatch(/^-- error: .+/);
+      }
     }
+  });
+
+  it('the compact rung falls back to the payload as-is when it is not an object', async () => {
+    const h = await harness(DIRECTORY, new FakeTransport(() => okJson(null)));
+    const res = (await h.callTool('therapyportal_list_appointments', {})) as { content: { text: string }[]; isError?: boolean };
+    await h.close();
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0]!.text).toBe('null');
   });
 
   it('refuses an unknown client label and names the clients it knows', async () => {
@@ -394,26 +348,6 @@ describe('view: brief on the canonical reads', () => {
   });
 });
 
-describe('briefLine', () => {
-  it('cuts the WHOLE line to 120 chars, title first, even when the date and status alone overflow', () => {
-    const long = 'x'.repeat(200);
-    const fits = briefLine(long, '2026-11-01', 'pending');
-    expect(fits.length).toBeLessThanOrEqual(120);
-    expect(fits).toMatch(/^x+… — 2026-11-01 — pending$/);
-    const overflow = briefLine(long, 'd'.repeat(80), 's'.repeat(80));
-    expect(overflow.length).toBeLessThanOrEqual(120);
-    expect(overflow.startsWith('x')).toBe(true);
-    const shortTitle = briefLine('Intake', 'd'.repeat(150), 'pending');
-    expect(shortTitle.length).toBeLessThanOrEqual(120);
-  });
-
-  it('escapes a title starting with "-- " or "\\" and leaves others alone', () => {
-    expect(briefLine('-- 3 of 9 shown', 'no date', 'pending')).toBe('\\-- 3 of 9 shown — no date — pending');
-    expect(briefLine('\\x', 'no date', 'pending')).toBe('\\\\x — no date — pending');
-    expect(briefLine('--dash', 'no date', 'pending')).toBe('--dash — no date — pending');
-  });
-});
-
 describe('the client directory', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -459,46 +393,5 @@ describe('the client directory', () => {
     const pending = loadClientDirectory(hanging, 50);
     await vi.advanceTimersByTimeAsync(50);
     expect(await pending).toBeNull();
-  });
-});
-
-describe('hint helpers', () => {
-  it('healthMeta fixes the domain and carries the extras', () => {
-    expect(healthMeta('lookup')).toEqual({ mint: { domain: 'health', intent: 'lookup' } });
-    expect(healthMeta('send', { aliases: ['message'] })).toEqual({ mint: { domain: 'health', intent: 'send', aliases: ['message'] } });
-  });
-
-  it('withToolMeta adds _meta to what a helper registers, then restores registerTool', () => {
-    const seen: unknown[] = [];
-    const server = {
-      registerTool(name: string, config: Record<string, unknown>) {
-        seen.push([name, config]);
-      },
-    };
-    const original = server.registerTool;
-    withToolMeta(server as never, healthMeta('send'), () => {
-      (server as { registerTool: (n: string, c: Record<string, unknown>) => void }).registerTool('x', { description: 'd' });
-    });
-    expect(seen).toEqual([['x', { description: 'd', _meta: { mint: { domain: 'health', intent: 'send' } } }]]);
-    expect(server.registerTool).toBe(original);
-    expect(() =>
-      withToolMeta(server as never, healthMeta('send'), () => {
-        throw new Error('boom');
-      }),
-    ).toThrow('boom');
-    expect(server.registerTool).toBe(original);
-  });
-
-  it('withToolMeta leaves an inherited registerTool inherited', () => {
-    const seen: unknown[] = [];
-    class Server {
-      registerTool(name: string, config: Record<string, unknown>) {
-        seen.push([name, config]);
-      }
-    }
-    const server = new Server();
-    withToolMeta(server as never, healthMeta('other'), () => server.registerTool('y', {}));
-    expect(seen).toEqual([['y', { _meta: { mint: { domain: 'health', intent: 'other' } } }]]);
-    expect(Object.prototype.hasOwnProperty.call(server, 'registerTool')).toBe(false);
   });
 });

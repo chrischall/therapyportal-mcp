@@ -54,6 +54,7 @@ import { z } from 'zod';
 import {
   McpToolError,
   UNTRUSTED_CONTENT_RULE,
+  asRecord,
   bytesMatchMime,
   defineWrite,
   minifiedResult,
@@ -75,10 +76,10 @@ import {
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { StagedFile, TherapyPortalClient } from '../client.js';
 import { untrustedViewResponse } from '../view.js';
-import { READ, asRecord, asRecordArray, tidy } from './_shared.js';
+import { READ, asRecordArray, tidy } from './_shared.js';
 import { requireClient } from './_lookups.js';
 import { WRITE, compactResult, isUnknown, sendOnce, writeDescription } from './_writes.js';
-import { healthMeta, withToolMeta } from './hints.js';
+import { healthMeta } from './hints.js';
 
 /** The MIME each allowed extension is SENT to the portal as. */
 export const UPLOAD_MIME_BY_EXT: Readonly<Record<string, string>> = {
@@ -130,14 +131,6 @@ export function uploadRoots(env: EnvSource = process.env): readonly string[] {
 /** The file name as the portal's uploader sends it: `|<>"` stripped. */
 export function portalFileName(path: string): string {
   return basename(path).replace(/[|<>"]/g, '');
-}
-
-/**
- * True on mcp-host: it lends a hosted child a data dir and/or a blob store.
- * Read through `readEnvVar`, so an unexpanded `${VAR}` placeholder is unset.
- */
-export function isHostedDeployment(env: EnvSource = process.env): boolean {
-  return readEnvVar('MCP_DATA_DIR', { env }) !== undefined || readEnvVar('MCP_BLOB_BASE_URL', { env }) !== undefined;
 }
 
 const NOTHING_SENT = 'Nothing was sent.';
@@ -299,7 +292,7 @@ async function resolveRequestDocument(
   portalDocumentId: number,
   patientId: number | undefined,
 ): Promise<UploadTarget> {
-  const reqs = asRecordArray(asRecord(await client.documentRequests('pending')).PortalDocumentRequests);
+  const reqs = asRecordArray(asRecord(await client.documentRequests('pending'))?.PortalDocumentRequests);
   for (const r of reqs) {
     for (const d of asRecordArray(r.PortalDocuments)) {
       if (Number(d.PortalDocumentId) !== portalDocumentId) continue;
@@ -374,7 +367,7 @@ export interface UploadToolOptions {
   /** Largest file accepted. Default {@link MAX_UPLOAD_BYTES}. */
   maxBytes?: number;
   /**
-   * Running on mcp-host ({@link isHostedDeployment}): `file_path` is refused,
+   * Running on mcp-host (mcp-utils' `isHostedEnv`): `file_path` is refused,
    * since no path the caller can name exists on this machine. Default false.
    */
   hosted?: boolean;
@@ -465,167 +458,166 @@ export function registerUploadTools(server: McpServer, client: TherapyPortalClie
     return { bytes, name: source.name, ext: source.ext };
   };
 
-  withToolMeta(server, healthMeta('send', { aliases: ['upload a form', 'send a document', 'send paperwork'] }), () =>
-    registerWrite(
-      server,
-      defineWrite({
-        name: 'therapyportal_upload_document',
-        description: writeDescription(
-          'Upload a file (PDF, JPG, JPEG, PNG, HEIC or DOCX, up to 25 MB) to TherapyPortal in ' +
-            'answer to a document that asks for one: a PENDING document request (portal_document_id from ' +
-            'therapyportal_list_documents) or an always-available form marked upload-required ' +
-            '(library_document_id from therapyportal_list_forms). Give EXACTLY ONE source: file_path (a ' +
-            'file on this server’s disk — local installs only), inline (the bytes as base64; small files), ' +
-            'or blob_key. On a hosted server, file_path cannot work: call therapyportal_upload_slot, PUT ' +
-            'the file to its URL, then pass its blob_key here (the uploaded copy is deleted once the ' +
-            'practice has the file). The practice receives the file and ' +
-            'there is no delete or undo through this server. Refuses anything that needs a signature, ' +
-            'and does not fill in forms.',
-        ),
-        annotations: WRITE,
-        inputSchema: z.object({
-          portal_document_id: z
-            .number()
-            .int()
-            .positive()
-            .optional()
-            .describe('A pending request’s document, from therapyportal_list_documents. Give this OR library_document_id.'),
-          library_document_id: z
-            .number()
-            .int()
-            .positive()
-            .optional()
-            .describe('An always-available form’s libraryDocumentId, from therapyportal_list_forms.'),
-          patient_id: z
-            .number()
-            .int()
-            .positive()
-            .optional()
-            .describe('The client the file is for. Required when a form is offered to more than one client.'),
-          file_path: z
-            .string()
-            .min(1)
-            .optional()
-            .describe(
-              'Local installs only: path to the file. Must be inside THERAPYPORTAL_UPLOAD_DIR (default ' +
-                '~/Downloads, ~/Documents or ~/Desktop). Refused on a hosted server, which cannot see your files.',
-            ),
-          inline: inlineFileSchema
-            .optional()
-            .describe('The file as base64 bytes. Works anywhere, but every byte rides in this one call; keep it to small files.'),
-          blob_key: z
-            .string()
-            .optional()
-            .describe('Hosted: the blobKey from therapyportal_upload_slot, after the file was PUT to its uploadUrl.'),
-        }),
-        async plan({ portal_document_id, library_document_id, patient_id, ...src }) {
-          if ((portal_document_id === undefined) === (library_document_id === undefined)) {
-            throw new McpToolError('Give exactly one of portal_document_id or library_document_id.', {
-              hint: 'portal_document_id for a pending document request; library_document_id for an always-available form.',
-            });
-          }
-          const source = pickSource(src);
-          const target =
-            portal_document_id !== undefined
-              ? await resolveRequestDocument(client, portal_document_id, patient_id)
-              : await resolveLibraryDocument(client, library_document_id as number, patient_id);
-          const who = await requireClient(client, target.patientId);
-
-          // Read and vet the bytes only once the target checks out.
-          const loaded = await loadSource(source);
-          const bytes = loaded.bytes;
-          const file: FileFacts = {
-            name: portalFileName(loaded.name),
-            mime: UPLOAD_MIME_BY_EXT[loaded.ext] as string,
-            size: bytes.length,
-          };
-          const sha256 = createHash('sha256').update(bytes).digest('hex');
-          const preview = submitRequest(target, file, null, null);
-          const targetId =
-            target.kind === 'request' ? `request:${target.portalDocumentId}` : `library:${target.libraryDocumentId}`;
-          return {
-            gate: {
-              action: 'therapyportal.upload_document',
-              summary: `Upload ${file.name} to the practice for ${who.name ?? `client ${target.patientId}`}`,
-              account: undefined,
-              target: targetId,
-              // The bytes are bound by their hash; the guid and DocumentDate are
-              // minted at send time and so are null here.
-              request: { method: 'POST', path: preview.path, body: { request: preview.request, contentSha256: sha256 } },
-              willSend: {
-                client: who.name ?? target.patientId,
-                document: targetId,
-                source: source.kind,
-                file: { name: file.name, type: file.mime, size: file.size, sha256 },
-              },
-              preview: {
-                warning: 'The practice receives this file; this server cannot remove it.',
-                practiceText: untrustedEnvelope(
-                  { documentTitle: target.title },
-                  { note: `${PRACTICE_WROTE} ${UNTRUSTED_CONTENT_RULE}` },
-                ),
-              },
-            },
-            state: {
-              target,
-              file: { bytes, name: file.name, mime: file.mime } satisfies StagedFile,
-              facts: file,
-              blob: source.kind === 'upload_slot' ? { key: source.key, store: source.store } : undefined,
-            },
-          };
-        },
-        async execute({ target, file, facts, blob }) {
-          const guid = randomUUID();
-          await client.stageUpload(file, guid);
-          const checked = await client.validateStagedUpload(validationRequest(target, guid));
-          const { path, request } = submitRequest(target, facts, guid, new Date().toISOString());
-          const result = await sendOnce(
-            async () => {
-              const data = await client.submit(path, { request: JSON.stringify(request) }, SUBMIT_HINT);
-              const advice = client.judgeFormAdvice(data, 'upload', SUBMIT_HINT);
-              const notes = [...checked, ...advice]
-                .map((a) => (typeof a.Message === 'string' ? a.Message.trim() : ''))
-                .filter(Boolean);
-              return tidy({
-                uploaded: true,
-                documentTitle: target.title,
-                file: { name: facts.name, type: facts.mime, size: facts.size },
-                portalNotes: notes.length > 0 ? notes : undefined,
-                notice: 'The practice now has this file; this server cannot remove it.',
-              });
-            },
-            'upload',
-            target.kind === 'request' ? 'therapyportal_list_documents' : 'therapyportal_list_forms',
-          );
-          if (blob === undefined) return result;
-          // A failed stage/validation/submit threw above, so the blob is kept for
-          // a retry. An unconfirmed submit keeps it too: it may not have landed.
-          if (isUnknown(result)) {
-            return {
-              ...result,
-              blobDeleted: false,
-              blobKept: 'The uploaded copy was kept in the upload store (it expires on its own); check before reusing its blob_key.',
-            };
-          }
-          try {
-            await blob.store.delete(blob.key);
-            return { ...result, blobDeleted: true };
-          } catch (e) {
-            return { ...result, blobDeleted: false, blobDeleteError: (e as Error).message };
-          }
-        },
-        render: (result) =>
-          isUnknown(result)
-            ? compactResult(result)
-            : untrustedViewResponse({
-                view: 'full',
-                views: ['full'],
-                data: result,
-                whoWrote: PRACTICE_WROTE,
-                context: 'therapyportal_upload_document',
-              }),
+  registerWrite(
+    server,
+    defineWrite({
+      name: 'therapyportal_upload_document',
+      _meta: healthMeta('send', { aliases: ['upload a form', 'send a document', 'send paperwork'] }),
+      description: writeDescription(
+        'Upload a file (PDF, JPG, JPEG, PNG, HEIC or DOCX, up to 25 MB) to TherapyPortal in ' +
+          'answer to a document that asks for one: a PENDING document request (portal_document_id from ' +
+          'therapyportal_list_documents) or an always-available form marked upload-required ' +
+          '(library_document_id from therapyportal_list_forms). Give EXACTLY ONE source: file_path (a ' +
+          'file on this server’s disk — local installs only), inline (the bytes as base64; small files), ' +
+          'or blob_key. On a hosted server, file_path cannot work: call therapyportal_upload_slot, PUT ' +
+          'the file to its URL, then pass its blob_key here (the uploaded copy is deleted once the ' +
+          'practice has the file). The practice receives the file and ' +
+          'there is no delete or undo through this server. Refuses anything that needs a signature, ' +
+          'and does not fill in forms.',
+      ),
+      annotations: WRITE,
+      inputSchema: z.object({
+        portal_document_id: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('A pending request’s document, from therapyportal_list_documents. Give this OR library_document_id.'),
+        library_document_id: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('An always-available form’s libraryDocumentId, from therapyportal_list_forms.'),
+        patient_id: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('The client the file is for. Required when a form is offered to more than one client.'),
+        file_path: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Local installs only: path to the file. Must be inside THERAPYPORTAL_UPLOAD_DIR (default ' +
+              '~/Downloads, ~/Documents or ~/Desktop). Refused on a hosted server, which cannot see your files.',
+          ),
+        inline: inlineFileSchema
+          .optional()
+          .describe('The file as base64 bytes. Works anywhere, but every byte rides in this one call; keep it to small files.'),
+        blob_key: z
+          .string()
+          .optional()
+          .describe('Hosted: the blobKey from therapyportal_upload_slot, after the file was PUT to its uploadUrl.'),
       }),
-    ),
+      async plan({ portal_document_id, library_document_id, patient_id, ...src }) {
+        if ((portal_document_id === undefined) === (library_document_id === undefined)) {
+          throw new McpToolError('Give exactly one of portal_document_id or library_document_id.', {
+            hint: 'portal_document_id for a pending document request; library_document_id for an always-available form.',
+          });
+        }
+        const source = pickSource(src);
+        const target =
+          portal_document_id !== undefined
+            ? await resolveRequestDocument(client, portal_document_id, patient_id)
+            : await resolveLibraryDocument(client, library_document_id as number, patient_id);
+        const who = await requireClient(client, target.patientId);
+
+        // Read and vet the bytes only once the target checks out.
+        const loaded = await loadSource(source);
+        const bytes = loaded.bytes;
+        const file: FileFacts = {
+          name: portalFileName(loaded.name),
+          mime: UPLOAD_MIME_BY_EXT[loaded.ext] as string,
+          size: bytes.length,
+        };
+        const sha256 = createHash('sha256').update(bytes).digest('hex');
+        const preview = submitRequest(target, file, null, null);
+        const targetId =
+          target.kind === 'request' ? `request:${target.portalDocumentId}` : `library:${target.libraryDocumentId}`;
+        return {
+          gate: {
+            action: 'therapyportal.upload_document',
+            summary: `Upload ${file.name} to the practice for ${who.name ?? `client ${target.patientId}`}`,
+            account: undefined,
+            target: targetId,
+            // The bytes are bound by their hash; the guid and DocumentDate are
+            // minted at send time and so are null here.
+            request: { method: 'POST', path: preview.path, body: { request: preview.request, contentSha256: sha256 } },
+            willSend: {
+              client: who.name ?? target.patientId,
+              document: targetId,
+              source: source.kind,
+              file: { name: file.name, type: file.mime, size: file.size, sha256 },
+            },
+            preview: {
+              warning: 'The practice receives this file; this server cannot remove it.',
+              practiceText: untrustedEnvelope(
+                { documentTitle: target.title },
+                { note: `${PRACTICE_WROTE} ${UNTRUSTED_CONTENT_RULE}` },
+              ),
+            },
+          },
+          state: {
+            target,
+            file: { bytes, name: file.name, mime: file.mime } satisfies StagedFile,
+            facts: file,
+            blob: source.kind === 'upload_slot' ? { key: source.key, store: source.store } : undefined,
+          },
+        };
+      },
+      async execute({ target, file, facts, blob }) {
+        const guid = randomUUID();
+        await client.stageUpload(file, guid);
+        const checked = await client.validateStagedUpload(validationRequest(target, guid));
+        const { path, request } = submitRequest(target, facts, guid, new Date().toISOString());
+        const result = await sendOnce(
+          async () => {
+            const data = await client.submit(path, { request: JSON.stringify(request) }, SUBMIT_HINT);
+            const advice = client.judgeFormAdvice(data, 'upload', SUBMIT_HINT);
+            const notes = [...checked, ...advice]
+              .map((a) => (typeof a.Message === 'string' ? a.Message.trim() : ''))
+              .filter(Boolean);
+            return tidy({
+              uploaded: true,
+              documentTitle: target.title,
+              file: { name: facts.name, type: facts.mime, size: facts.size },
+              portalNotes: notes.length > 0 ? notes : undefined,
+              notice: 'The practice now has this file; this server cannot remove it.',
+            });
+          },
+          'upload',
+          target.kind === 'request' ? 'therapyportal_list_documents' : 'therapyportal_list_forms',
+        );
+        if (blob === undefined) return result;
+        // A failed stage/validation/submit threw above, so the blob is kept for
+        // a retry. An unconfirmed submit keeps it too: it may not have landed.
+        if (isUnknown(result)) {
+          return {
+            ...result,
+            blobDeleted: false,
+            blobKept: 'The uploaded copy was kept in the upload store (it expires on its own); check before reusing its blob_key.',
+          };
+        }
+        try {
+          await blob.store.delete(blob.key);
+          return { ...result, blobDeleted: true };
+        } catch (e) {
+          return { ...result, blobDeleted: false, blobDeleteError: (e as Error).message };
+        }
+      },
+      render: (result) =>
+        isUnknown(result)
+          ? compactResult(result)
+          : untrustedViewResponse({
+              view: 'full',
+              views: ['full'],
+              data: result,
+              whoWrote: PRACTICE_WROTE,
+              context: 'therapyportal_upload_document',
+            }),
+    }),
   );
 
   server.registerTool(

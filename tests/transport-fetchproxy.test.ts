@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PORT, FetchproxyTransport } from '../src/transport-fetchproxy.js';
+import { FetchproxyTransport } from '../src/transport-fetchproxy.js';
 import { loginPage, signedInPage } from './_tools.js';
 
 type Init = { method: string; path: string; headers?: Record<string, string>; body?: string };
@@ -26,11 +26,13 @@ function fakeInner(answer: (init: Init) => { status: number; body: string }) {
 }
 
 describe('FetchproxyTransport', () => {
-  it('declares fetch + download on therapyportal.com at the fleet port', () => {
+  it('declares fetch + download on therapyportal.com, leaving the port to fetchproxy when unset', () => {
     const f = fakeInner(() => ({ status: 200, body: '' }));
     new FetchproxyTransport({ practice: 'example777', version: '1.0.0', createInner: f.createInner });
+    // No port: @fetchproxy/server then applies FETCHPROXY_WS_PORT ?? 37149, so
+    // the fleet-wide override works (a hard-coded 37149 here would defeat it).
+    expect(f.opts().port).toBeUndefined();
     expect(f.opts()).toMatchObject({
-      port: DEFAULT_PORT,
       serverName: 'therapyportal-mcp',
       domains: ['therapyportal.com'],
       defaultSubdomain: 'www',

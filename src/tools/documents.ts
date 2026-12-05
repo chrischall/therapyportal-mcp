@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { UNTRUSTED_DESCRIPTION_SUFFIX } from '@chrischall/mcp-utils';
+import { UNTRUSTED_DESCRIPTION_SUFFIX, briefLine, briefResult, isBriefView } from '@chrischall/mcp-utils';
 import type { TherapyPortalClient } from '../client.js';
 import { READ, asRecordArray, displayName, tidy } from './_shared.js';
-import { PASSTHROUGH_VIEWS, untrustedBriefResponse, untrustedViewResponse, viewArg, viewResponse } from '../view.js';
+import { PASSTHROUGH_VIEWS, untrustedViewResponse, viewArg, viewResponse } from '../view.js';
 import { healthMeta } from './hints.js';
-import { BRIEF_SHAPE_ERROR, briefLine, clientArg, resolveClient, type ClientDirectory } from './subjects.js';
+import { BRIEF_SHAPE_ERROR, clientArg, resolveClient, type ClientDirectory } from './subjects.js';
 
 const REQUEST_STATUS: Record<string, string> = { '1': 'pending', '4': 'in_progress', '5': 'completed' };
 const DOCUMENT_STATUS: Record<string, string> = { '1': 'pending', '2': 'in_progress', '3': 'completed' };
@@ -29,13 +29,13 @@ export function documentBriefLines(r: Record<string, unknown>): string[] {
   const label = (s: string | undefined): string => (s ?? 'unknown').replace(/_/g, ' ');
   const title = (t: string): string => (who === undefined ? t : `${t} for ${who}`);
   const docs = asRecordArray(r.PortalDocuments);
-  if (docs.length === 0) return [briefLine(title('Paperwork request'), sent, label(requestStatus))];
+  if (docs.length === 0) return [briefLine({ title: title('Paperwork request'), date: sent, status: label(requestStatus) })];
   return docs.map((d) =>
-    briefLine(
-      title(typeof d.Title === 'string' && d.Title.trim() !== '' ? d.Title.trim() : 'Document'),
-      sent,
-      label(DOCUMENT_STATUS[String(d.PortalDocumentStatus)] ?? requestStatus),
-    ),
+    briefLine({
+      title: title(typeof d.Title === 'string' && d.Title.trim() !== '' ? d.Title.trim() : 'Document'),
+      date: sent,
+      status: label(DOCUMENT_STATUS[String(d.PortalDocumentStatus)] ?? requestStatus),
+    }),
   );
 }
 
@@ -78,19 +78,18 @@ export function registerDocumentTools(
     },
     async ({ status, client: who, view }) => {
       const target = who === undefined ? undefined : await resolveClient(client, clients, who);
-      const raw = await client.documentRequests(status ?? (view === 'brief' ? 'pending' : 'all'));
+      const raw = await client.documentRequests(status ?? (isBriefView(view) ? 'pending' : 'all'));
       const requests = (data: unknown): Record<string, unknown>[] | undefined => {
         const reqs = (data as { PortalDocumentRequests?: unknown } | null)?.PortalDocumentRequests;
         if (!Array.isArray(reqs)) return undefined;
         return asRecordArray(reqs).filter((r) => target === undefined || Number(r.PatientId) === target.patientId);
       };
-      if (view === 'brief') {
+      if (isBriefView(view)) {
         // Titles are the practice's text, so the lines ride in the envelope
         // like every other rung of this tool (`untrustedViewResponse`).
         const reqs = requests(raw);
-        if (reqs === undefined) return untrustedBriefResponse([BRIEF_SHAPE_ERROR], PRACTICE_WROTE);
-        const lines = reqs.flatMap(documentBriefLines);
-        return untrustedBriefResponse(lines.length > 0 ? lines : ['-- none'], PRACTICE_WROTE);
+        if (reqs === undefined) return briefResult([], { errors: [BRIEF_SHAPE_ERROR], whoWrote: PRACTICE_WROTE });
+        return briefResult(reqs.flatMap(documentBriefLines), { whoWrote: PRACTICE_WROTE });
       }
       // A filtered payload keeps its own shape, so every rung (raw included) is narrowed alike.
       const data = target === undefined || requests(raw) === undefined ? raw : { ...(raw as object), PortalDocumentRequests: requests(raw) };

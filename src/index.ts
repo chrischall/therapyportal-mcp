@@ -14,7 +14,8 @@
 // and makes no payment.
 
 import { loadDotenvSafely, readEnvVar, readPortEnv, requireEnvVar, runMcp } from '@chrischall/mcp-utils';
-import { blobStoreFromEnv } from '@chrischall/mcp-utils/export';
+import { blobStoreFromEnv, isHostedEnv } from '@chrischall/mcp-utils/export';
+import { FETCHPROXY_DEFAULT_PORT } from '@chrischall/mcp-utils/fetchproxy';
 import { TherapyPortalClient, type TransportMode } from './client.js';
 import { makeDownloadIO } from './download-io.js';
 import { SecretScrubber } from './secrets.js';
@@ -26,9 +27,9 @@ import { registerDownloadTools } from './tools/downloads.js';
 import { registerHealthcheckTool } from './tools/healthcheck.js';
 import { registerMessageTools } from './tools/messages.js';
 import { registerComposeTools } from './tools/compose.js';
-import { isHostedDeployment, registerUploadTools, uploadRoots } from './tools/uploads.js';
+import { registerUploadTools, uploadRoots } from './tools/uploads.js';
 import { loadClientDirectory } from './tools/subjects.js';
-import { DEFAULT_PORT, FetchproxyTransport } from './transport-fetchproxy.js';
+import { FetchproxyTransport } from './transport-fetchproxy.js';
 import { ServerTransport } from './transport-server.js';
 import { parsePracticeCode, type TherapyPortalTransport } from './transport.js';
 import { VERSION } from './version.js';
@@ -51,7 +52,10 @@ const mode: TransportMode =
   forced === 'server' || forced === 'fetchproxy' ? forced : credentialsConfigured ? 'server' : 'fetchproxy';
 
 const scrubber = new SecretScrubber();
-const port = readPortEnv('THERAPYPORTAL_WS_PORT', DEFAULT_PORT);
+// Unset unless THERAPYPORTAL_WS_PORT overrides it, so @fetchproxy/server's own
+// `FETCHPROXY_WS_PORT ?? 37149` default applies.
+const port = readPortEnv('THERAPYPORTAL_WS_PORT');
+const shownPort = port ?? readPortEnv('FETCHPROXY_WS_PORT', FETCHPROXY_DEFAULT_PORT);
 const hostLabel = `www.therapyportal.com/p/${practice}`;
 
 let transport: TherapyPortalTransport;
@@ -80,7 +84,7 @@ await runMcp({
     mode === 'server'
       ? `[therapyportal-mcp] v${VERSION} — bridge-less sign-in to ${hostLabel} as the configured account. ` +
         'No browser required. This project was developed and is maintained by AI. Use at your own discretion.'
-      : `[therapyportal-mcp] v${VERSION} — TherapyPortal via @fetchproxy/server on 127.0.0.1:${port}. ` +
+      : `[therapyportal-mcp] v${VERSION} — TherapyPortal via @fetchproxy/server on 127.0.0.1:${shownPort}. ` +
         `Requests relay through your signed-in ${hostLabel} tab; the session cookie is never read. ` +
         'This project was developed and is maintained by AI. Use at your own discretion.',
   deps: client,
@@ -94,7 +98,7 @@ await runMcp({
     (server) => registerComposeTools(server, client),
     (server) => registerUploadTools(server, client, {
         allowedRoots: uploadRoots(),
-        hosted: isHostedDeployment(),
+        hosted: isHostedEnv(),
         blobStore: () => blobStoreFromEnv(),
       }),
     (server) => registerHealthcheckTool(server, client, hostLabel, { bridge, credentialsConfigured }),
