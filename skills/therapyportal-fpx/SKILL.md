@@ -74,8 +74,10 @@ gateway. Its canonical reads, each answering one line per item with `view: "brie
 - **what's due** — `therapyportal_list_documents`: paperwork still to fill in.
 
 Both take `client` as their subject: a client's name as listed at start (an enum of the
-linked clients, e.g. each child in therapy) or a raw patientId. There is no date range;
-the portal shows future appointments only. Nothing here is canonical for what's new
+linked clients, e.g. each child in therapy) or a raw patientId. Appointments also
+take an inclusive `start` / `end` range (`YYYY-MM-DD`); the portal shows future ones only, so
+a range reaching before today says so. Paperwork takes no range: the portal sets no due date
+on it, so the answer is always everything still to fill in. Nothing here is canonical for what's new
 (message threads are unprojected). A compound ask looks like "when is the next therapy
 session, and are there forms to fill in?" — the group fans out to both reads, once per
 client.

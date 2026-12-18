@@ -53,6 +53,9 @@ password are set) and the fetchproxy browser bridge (`src/transport-fetchproxy.t
   failure) for the `client` subject enum on the two canonical reads. On the server path
   that is a sign-in at boot; on the bridge with no browser it delays `tools/list` by the
   bound. The boot test runs on the bridge so it never signs in to the live portal.
+- **`therapyportal_list_appointments` takes a date range; `therapyportal_list_documents` does
+  not.** Paperwork has only a sent date, no due date, so ranging it would hide open forms.
+  The decisions are recorded in `tests/hints.test.ts`.
 - **Writes take `_meta` straight through `defineWrite`** (`healthMeta` from `src/tools/hints.ts`,
   which is mcp-utils' `mintMeta('health')`). No `registerTool` patching.
 - **The bridge port is left unset unless `THERAPYPORTAL_WS_PORT` overrides it**, so

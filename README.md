@@ -36,7 +36,7 @@ are ever passed through, on any `view`.
 | Tool | What it returns |
 |---|---|
 | `therapyportal_list_clients` | the clients linked to this login (for a parent, each child), with the `patientId` other tools take |
-| `therapyportal_list_appointments` | upcoming appointments: time, clinician, telehealth or location, which client; pending requests; practice phone. The portal shows **no past visits** |
+| `therapyportal_list_appointments` | upcoming appointments: time, clinician, telehealth or location, which client; pending requests; practice phone. The portal shows **no past visits**. Optional `start` / `end` (`YYYY-MM-DD`, both inclusive) narrow it to a range of days |
 | `therapyportal_list_documents` | paperwork requests (`pending` / `completed` / `all`) and their documents, with `portalDocumentId` and whether each needs an upload or a signature |
 | `therapyportal_list_forms` | the practice's always-available forms (sign or upload as needed), with `libraryDocumentId` |
 | `therapyportal_get_document_counts` | per client, documents waiting to be completed or approved |
