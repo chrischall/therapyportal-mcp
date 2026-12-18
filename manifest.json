@@ -57,7 +57,7 @@
     },
     {
       "name": "therapyportal_list_appointments",
-      "description": "Upcoming therapy appointments: date and time, clinician, telehealth or in-person location, and which client. The portal lists future appointments only."
+      "description": "Upcoming therapy appointments: date and time, clinician, telehealth or in-person location, and which client. Optional inclusive start and end dates. The portal lists future appointments only."
     },
     {
       "name": "therapyportal_list_documents",

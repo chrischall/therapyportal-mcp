@@ -3,8 +3,8 @@
 // view and the client (subject) enum the two canonical reads publish.
 //
 // Every fixture is synthetic: invented names and ids.
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createTestHarness, expectMintHintContract, mintHintReport, type ListedTool } from '@chrischall/mcp-utils/test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTestHarness, expectCanonicalReadContract, expectMintHintContract, mintHintReport, type ListedTool } from '@chrischall/mcp-utils/test';
 import { TherapyPortalClient } from '../src/client.js';
 import { registerHealthcheckTool } from '../src/tools/healthcheck.js';
 import {
@@ -125,13 +125,23 @@ describe('_meta.mint on tools/list', () => {
     expect([...report.canonical].sort()).toEqual(['therapyportal_list_appointments', 'therapyportal_list_documents']);
   });
 
-  it('the canonical reads take the client as their subject (they take no date range)', async () => {
+  it('the canonical reads take the client as their subject', async () => {
     const tools = await served();
     for (const name of ['therapyportal_list_appointments', 'therapyportal_list_documents']) {
-      const m = tools.find((t) => t.name === name)!._meta!.mint!;
-      expect(m.subject, name).toBe('client');
-      expect(m.when, name).toBeUndefined();
+      expect(tools.find((t) => t.name === name)!._meta!.mint!.subject, name).toBe('client');
     }
+  });
+
+  it('records whether each canonical read takes a date range', async () => {
+    const tools = await served();
+    expectCanonicalReadContract(tools as unknown as ListedTool[], {
+      therapyportal_list_appointments: 'ranged',
+      // The portal sets no due date on paperwork, only the day it was sent: a
+      // range over that would hide forms still to fill in, so it stays standing.
+      therapyportal_list_documents: 'standing',
+    });
+    const appts = tools.find((t) => t.name === 'therapyportal_list_appointments')!;
+    expect(appts._meta!.mint!.when).toEqual({ start: 'start', end: 'end' });
   });
 });
 
@@ -345,6 +355,84 @@ describe('view: brief on the canonical reads', () => {
     expect(briefLines('therapyportal_list_documents', docs.content[0]!.text)).toEqual([
       '\\\\share\\form — no date — pending',
     ]);
+  });
+});
+
+describe('the appointments date range', () => {
+  const NAME = 'therapyportal_list_appointments';
+  const FIRST = 'Appointment (telehealth) for Robin — 2026-11-01T10:00:00 — cancellation requested';
+  const SECOND = 'Therapy Session with Dr Example (Office) for Sammy — 2026-11-05T10:00:00 — reschedule requested';
+  const THIRD = 'Appointment with Dr Example for Robin — 2026-11-08T09:00:00 — scheduled';
+  const UNDATED = '-- undated: 1 not shown, no start date to match the range';
+  const PAST = '-- upcoming only: the portal lists no past sessions, so earlier days are not covered';
+
+  beforeEach(() => {
+    vi.stubEnv('MCP_USER_TZ', 'America/New_York');
+    // 10 pm on 31 October in New York, already 1 November in UTC.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-01T02:00:00Z') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  async function call(args: Record<string, unknown>, transport = new FakeTransport(responder)) {
+    const h = await harness(DIRECTORY, transport);
+    const res = (await h.callTool(NAME, args)) as { content: { text: string }[]; isError?: boolean };
+    await h.close();
+    return res;
+  }
+  const lines = async (args: Record<string, unknown>, transport?: FakeTransport) =>
+    (JSON.parse((await call({ view: 'brief', ...args }, transport)).content[0]!.text) as { data: string[] }).data;
+
+  it('includes both end days, leaves out the rest, and counts the undated in a note', async () => {
+    expect(await lines({ start: '2026-11-01', end: '2026-11-05' })).toEqual([UNDATED, FIRST, SECOND]);
+    expect(await lines({ start: '2026-11-02', end: '2026-11-07' })).toEqual([UNDATED, SECOND]);
+    expect(await lines({ start: '2026-11-02', end: '2026-11-04' })).toEqual([UNDATED, '-- none']);
+  });
+
+  it('either end may be open', async () => {
+    expect(await lines({ start: '2026-11-05' })).toEqual([UNDATED, SECOND, THIRD]);
+    expect(await lines({ end: '2026-11-01' })).toEqual([UNDATED, FIRST]);
+  });
+
+  it('limit counts within the range, and the cut is said', async () => {
+    expect(await lines({ start: '2026-11-05', end: '2026-11-08', limit: 1 })).toEqual([UNDATED, SECOND, '-- 1 of 2 shown']);
+  });
+
+  it('combines with the client, and adds no undated note when nothing undated was left out', async () => {
+    expect(await lines({ start: '2026-11-01', end: '2026-11-05', client: 'Robin' })).toEqual([FIRST]);
+  });
+
+  it('matches the day the line prints, even when the portal sends a zone', async () => {
+    const zoned = new FakeTransport(() => okJson({ Appointments: [{ StartDate: '2026-11-06T01:00:00Z' }] }));
+    expect(await lines({ start: '2026-11-06', end: '2026-11-06' }, zoned)).toEqual([
+      'Appointment — 2026-11-06T01:00:00Z — scheduled',
+    ]);
+  });
+
+  it('counts a start it cannot read as undated rather than dropping it silently', async () => {
+    const odd = new FakeTransport(() => okJson({ Appointments: [{ StartDate: 'to be arranged' }] }));
+    expect(await lines({ start: '2026-11-01' }, odd)).toEqual([UNDATED, '-- none']);
+    expect(await lines({}, odd)).toEqual(['Appointment — to be arranged — scheduled']);
+  });
+
+  it('says a range reaching before today is not covered, judging today in the caller’s zone', async () => {
+    expect(await lines({ start: '2026-10-30', end: '2026-11-01' })).toEqual([PAST, UNDATED, FIRST]);
+    expect(await lines({ end: '2026-10-30' })).toEqual([PAST, UNDATED, '-- none']);
+    expect(await lines({ start: '2026-10-31', end: '2026-10-31' })).toEqual([UNDATED, '-- none']);
+  });
+
+  it('narrows the compact rung alike, with the undated counted', async () => {
+    const out = JSON.parse((await call({ start: '2026-11-05', end: '2026-11-08' })).content[0]!.text) as Record<string, unknown>;
+    expect(out).toMatchObject({ total: 2, undatedNotShown: 1, appointments: [{ apptId: 2 }, { apptId: 3 }] });
+    const all = JSON.parse((await call({})).content[0]!.text) as Record<string, unknown>;
+    expect(all.total).toBe(4);
+    expect(all).not.toHaveProperty('undatedNotShown');
+  });
+
+  it('refuses a date that is not YYYY-MM-DD', async () => {
+    expect((await call({ start: '11/05/2026' })).isError).toBe(true);
   });
 });
 
