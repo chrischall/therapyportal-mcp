@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/chrischall/therapyportal-mcp/compare/v0.5.0...v0.6.0) (2026-12-18)
+
+
+### Features
+
+* **appointments:** list therapy appointments for a range of days ([#31](https://github.com/chrischall/therapyportal-mcp/issues/31)) ([bb09c81](https://github.com/chrischall/therapyportal-mcp/commit/bb09c819aa63397356809e5bbc9e92ab4723c92e))
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#27](https://github.com/chrischall/therapyportal-mcp/issues/27)) ([fe5cbe4](https://github.com/chrischall/therapyportal-mcp/commit/fe5cbe4458ea1d30800f8f6b4b8c550ca0297c47))
+* **deps:** Bump @modelcontextprotocol/server from 2.4.0 to 2.5.0 in the production-dependencies group across 1 directory ([#30](https://github.com/chrischall/therapyportal-mcp/issues/30)) ([784a2e5](https://github.com/chrischall/therapyportal-mcp/commit/784a2e5360db1b1c005a0b38f6b351722565408b))
+* **deps:** Bump the production-dependencies group with 2 updates ([#19](https://github.com/chrischall/therapyportal-mcp/issues/19)) ([9575acf](https://github.com/chrischall/therapyportal-mcp/commit/9575acf0dd4bd667fbe4755f34f106b714e28470))
+* **deps:** Bump the production-dependencies group with 2 updates ([#21](https://github.com/chrischall/therapyportal-mcp/issues/21)) ([77dc12c](https://github.com/chrischall/therapyportal-mcp/commit/77dc12c76d0d60b03fe42e9684bf1e6cabd9b632))
+* **deps:** Bump the production-dependencies group with 2 updates ([#28](https://github.com/chrischall/therapyportal-mcp/issues/28)) ([430a846](https://github.com/chrischall/therapyportal-mcp/commit/430a846023d8b6d2ca69101aae6dfcde4554398b))
+
 ## [0.5.0](https://github.com/chrischall/therapyportal-mcp/compare/v0.4.1...v0.5.0) (2026-11-11)
 
 
