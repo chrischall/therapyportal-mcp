@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/chrischall/therapyportal-mcp/compare/v0.6.0...v0.6.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **auth:** keep the sign-in across restarts instead of signing in each time ([#32](https://github.com/chrischall/therapyportal-mcp/issues/32)) ([ecf317d](https://github.com/chrischall/therapyportal-mcp/commit/ecf317d80f68f7499612b1301eaf41409975d8b5))
+
 ## [0.6.0](https://github.com/chrischall/therapyportal-mcp/compare/v0.5.0...v0.6.0) (2026-12-18)
 
 
