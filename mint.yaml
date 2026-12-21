@@ -51,6 +51,17 @@ env:
     help: >-
       server or fetchproxy. Default: server when email and password are both
       set, otherwise fetchproxy (relays through your signed-in portal tab).
+  - name: THERAPYPORTAL_SESSION_CACHE
+    required: false
+    help: >-
+      Set to false to keep the sign-in in memory only, so every process start
+      signs in again. Default on: the session is saved under the data dir,
+      bound to the credentials that made it, and never holds the password.
+  - name: THERAPYPORTAL_SESSION_FILE
+    required: false
+    help: >-
+      Absolute path for the saved sign-in. Defaults to
+      $MCP_DATA_DIR/.therapyportal-mcp/session.json.
   - name: THERAPYPORTAL_WS_PORT
     required: false
     help: >-
@@ -103,7 +114,8 @@ auth:
   # There is no `flow`: the date-of-birth check is answered from a field the
   # user fills in up front, not a challenge the portal sends, so no step needs a
   # human mid-sign-in. No `capture` either — the child signs in on first use and
-  # holds its cookie jar in memory for the life of the process.
+  # saves the session in its data dir, so a restart reuses it instead of
+  # signing in again (THERAPYPORTAL_SESSION_CACHE=false keeps it in memory).
   fields:
     - name: THERAPYPORTAL_EMAIL
       label: Portal email

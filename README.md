@@ -152,6 +152,8 @@ check locks after a few wrong dates, so the server tries it once.
 | `THERAPYPORTAL_EMAIL` | the email you sign in with |
 | `THERAPYPORTAL_PASSWORD` | your portal password |
 | `THERAPYPORTAL_DOB` | only if the portal asks for a date of birth at sign-in: `MM/DD/YYYY` (`M/D/YYYY` and `YYYY-MM-DD` are accepted) |
+| `THERAPYPORTAL_SESSION_CACHE` | `false` keeps the server-side sign-in in memory only. Default on: the session is saved so a restart does not sign in again |
+| `THERAPYPORTAL_SESSION_FILE` | where that session is saved. Default `$MCP_DATA_DIR/.therapyportal-mcp/session.json`, else under `$HOME`; written 0600, bound to the email, password and practice, and never holding the password |
 | `THERAPYPORTAL_TRANSPORT` | `server` or `fetchproxy`. Default: `server` when email and password are set |
 | `THERAPYPORTAL_WS_PORT` | fetchproxy concentrator port; unset uses `FETCHPROXY_WS_PORT`, else `37149` (shared by the whole fleet) |
 | `THERAPYPORTAL_OUTPUT_DIR` | where downloads are written (path-delimiter list; `~` expands). Default `~/Downloads` and `~/Documents`; a per-call `dest` must be inside one |

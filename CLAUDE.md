@@ -14,6 +14,11 @@ password are set) and the fetchproxy browser bridge (`src/transport-fetchproxy.t
   `TNRAC` input AND a `userInfo` with an `"ID"`; `parsePageTokens` checks both.
 - **Never retry a sign-in.** A rejected password or DOB is a `PermanentTransportError`,
   cached by the session manager. The DOB check locks after a few wrong dates.
+- **The server-side sign-in is saved across restarts** (`src/session-cache.ts`): the jar's
+  `Cookie` header and page tokens, 0600 under `MCP_DATA_DIR`/`HOME`, bound to a salted digest of
+  email + password + practice. A restored TNRAC goes to the scrubber like a fresh one. A
+  signed-out answer drops the file before the re-sign-in. `THERAPYPORTAL_SESSION_CACHE=false`
+  keeps it in memory.
 - **The client record is sensitive.** `document/getpatientsforportaluser` returns the full
   demographic file (address, SSN field, notes). Tools project an allowlist on every rung.
 - **Fixtures are synthetic.** Nothing captured from the owner's account goes into
