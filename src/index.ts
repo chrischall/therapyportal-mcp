@@ -19,6 +19,7 @@ import { FETCHPROXY_DEFAULT_PORT } from '@chrischall/mcp-utils/fetchproxy';
 import { TherapyPortalClient, type TransportMode } from './client.js';
 import { makeDownloadIO } from './download-io.js';
 import { SecretScrubber } from './secrets.js';
+import { createSessionCache } from './session-cache.js';
 import { registerAppointmentTools } from './tools/appointments.js';
 import { registerBillingTools } from './tools/billing.js';
 import { registerClientTools } from './tools/clients.js';
@@ -61,7 +62,15 @@ const hostLabel = `www.therapyportal.com/p/${practice}`;
 let transport: TherapyPortalTransport;
 let bridge: FetchproxyTransport | undefined;
 if (mode === 'server') {
-  transport = new ServerTransport({ practice, email, password, dob, scrubber });
+  transport = new ServerTransport({
+    practice,
+    email,
+    password,
+    dob,
+    scrubber,
+    // Keeps the sign-in across restarts; THERAPYPORTAL_SESSION_CACHE=false turns it off.
+    persistence: createSessionCache({ practice, email, password }),
+  });
 } else {
   bridge = new FetchproxyTransport({ practice, version: VERSION, port });
   transport = bridge;

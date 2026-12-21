@@ -36,8 +36,14 @@
 
 import { createHash } from 'node:crypto';
 import { CookieJar, McpToolError } from '@chrischall/mcp-utils';
-import { createCookieSessionManager, type CookieSessionManager } from '@chrischall/mcp-utils/session';
+import {
+  createCookieSessionManager,
+  type CookieSessionManager,
+  type PersistedCookieSession,
+  type SyncStatePersistence,
+} from '@chrischall/mcp-utils/session';
 import { SecretScrubber } from './secrets.js';
+import { reportCacheWriteFailure, type StoredSession } from './session-cache.js';
 import {
   PORTAL_ORIGIN,
   PermanentTransportError,
@@ -72,6 +78,11 @@ export interface ServerTransportOptions {
   scrubber: SecretScrubber;
   /** Injectable for tests; the real `fetch` otherwise. */
   fetchImpl?: typeof fetch;
+  /**
+   * Where the session is kept between restarts (`createSessionCache`), or
+   * `null`/absent to keep it in memory only.
+   */
+  persistence?: SyncStatePersistence<PersistedCookieSession<StoredSession>> | null;
 }
 
 /** The password exactly as the portal's PasswordHasher sends it. */
@@ -129,7 +140,40 @@ export class ServerTransport implements TherapyPortalTransport {
       login: () => this.login(),
       isExpired: (res) => isSignedOut(res),
       isPermanentError: (err) => err instanceof PermanentTransportError,
+      // A restored session is used until the portal answers signed out; the
+      // manager then drops the file before signing in again, so a dead session
+      // is never read back, and a rejected sign-in leaves nothing on disk.
+      persistence: this.persistenceView(opts.persistence ?? null),
+      onPersistError: reportCacheWriteFailure,
     });
+  }
+
+  /**
+   * Map the live session (which holds a `CookieJar`) to the stored form (its
+   * rendered `Cookie` header). A restored TNRAC is registered with the scrubber,
+   * exactly as a freshly minted one is in `login`.
+   */
+  private persistenceView(
+    cache: SyncStatePersistence<PersistedCookieSession<StoredSession>> | null,
+  ): SyncStatePersistence<PersistedCookieSession<Session>> | undefined {
+    if (cache === null) return undefined;
+    return {
+      load: () => {
+        const rec = cache.load();
+        if (rec === null) return null;
+        this.opts.scrubber.add(rec.session.tokens.tnrac);
+        return {
+          session: { jar: CookieJar.fromHeader(rec.session.cookieHeader), tokens: rec.session.tokens },
+          sessionAt: rec.sessionAt,
+        };
+      },
+      save: (rec) =>
+        cache.save({
+          session: { cookieHeader: rec.session.jar.header(), tokens: rec.session.tokens },
+          sessionAt: rec.sessionAt,
+        }),
+      clear: () => cache.clear(),
+    };
   }
 
   async start(): Promise<void> {}
