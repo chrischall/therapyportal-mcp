@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.2](https://github.com/chrischall/therapyportal-mcp/compare/v0.6.1...v0.6.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#34](https://github.com/chrischall/therapyportal-mcp/issues/34)) ([82db194](https://github.com/chrischall/therapyportal-mcp/commit/82db1940a40cf2e427944245bbbd2b57e7488dd4))
+* **deps:** bump the MCP SDK to 2.6.0 ([#36](https://github.com/chrischall/therapyportal-mcp/issues/36)) ([1309e65](https://github.com/chrischall/therapyportal-mcp/commit/1309e65b62f93c6248019bc75d16181dcbb1bcc0))
+
 ## [0.6.1](https://github.com/chrischall/therapyportal-mcp/compare/v0.6.0...v0.6.1) (2026-12-21)
 
 
