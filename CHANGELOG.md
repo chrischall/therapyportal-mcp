@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.3](https://github.com/chrischall/therapyportal-mcp/compare/v0.6.2...v0.6.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **deps:** Bump @fetchproxy/server from 3.9.0 to 3.10.0 in the production-dependencies group ([#38](https://github.com/chrischall/therapyportal-mcp/issues/38)) ([1126479](https://github.com/chrischall/therapyportal-mcp/commit/11264792a82c2e881c95f45a74488e936bc59991))
+
 ## [0.6.2](https://github.com/chrischall/therapyportal-mcp/compare/v0.6.1...v0.6.2) (2026-12-23)
 
 
